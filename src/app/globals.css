@@ -2,6 +2,7 @@
 
 :root {
   color-scheme: dark;
+  scroll-behavior: smooth;
   --background: #090b10;
   --foreground: #f4f4f5;
   --color-scrollbar-track: #11131a;

@@ -311,6 +311,17 @@ export function RadarDashboard() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {data?.configSummary.showCasasSuggestions &&
+              data.configSummary.suggestedCasas.length > 0 && (
+                <a
+                  href="#sugestao-casas"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-400/10 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-400/20"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Casas Recomendadas
+                </a>
+              )}
+
             {visits !== null && (
               <div className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-zinc-300">
                 <Eye className="h-3.5 w-3.5 text-emerald-400" />
@@ -573,51 +584,53 @@ export function RadarDashboard() {
         {/* Sugestão de casas */}
         {data?.configSummary.showCasasSuggestions &&
           data.configSummary.suggestedCasas.length > 0 && (
-            <section className="mt-10 rounded-2xl border border-amber-400/20 bg-[#111520] p-5">
-              <div className="mb-4 flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="flex items-center gap-2 text-base font-extrabold text-white">
-                    <Sparkles className="h-4 w-4 text-amber-400" />
-                    Sugestão de casas
-                  </h2>
-                  <p className="mt-0.5 text-xs text-zinc-400">
-                    Acesse diretamente uma das plataformas recomendadas abaixo
-                  </p>
-                </div>
+            <section
+              id="sugestao-casas"
+              className="mt-10 scroll-mt-24 rounded-2xl border border-amber-400/25 bg-[#111520] p-6"
+            >
+              <div className="mb-5 text-center sm:text-left">
+                <h2 className="flex items-center justify-center gap-2 text-lg font-extrabold text-white sm:justify-start">
+                  <Sparkles className="h-5 w-5 text-amber-400" />
+                  Sugestão de casas
+                </h2>
+                <p className="mt-1 text-xs text-zinc-400">
+                  Acesse diretamente uma das plataformas recomendadas abaixo
+                </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {data.configSummary.suggestedCasas.map((casa) => (
                   <a
                     key={casa.id}
                     href={casa.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="group flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-zinc-900/80 p-3.5 transition hover:border-amber-400/40 hover:bg-zinc-900"
+                    className="group flex flex-col items-center justify-between gap-4 rounded-2xl border border-white/10 bg-gradient-to-b from-zinc-900/90 to-zinc-950 p-6 text-center shadow-lg transition duration-200 hover:-translate-y-1 hover:border-amber-400/50 hover:shadow-amber-500/10"
                   >
-                    <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-28 w-full items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-black/40 p-3">
                       {casa.logoUrl ? (
                         <img
                           src={casa.logoUrl}
                           alt={casa.name}
                           loading="lazy"
-                          className="h-10 w-10 shrink-0 rounded-lg border border-white/10 bg-zinc-950 object-contain p-1"
+                          className="max-h-full max-w-full object-contain transition-transform duration-200 group-hover:scale-105"
                         />
                       ) : (
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-amber-400/20 bg-amber-400/10 text-sm font-extrabold text-amber-300">
+                        <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-amber-400/30 bg-amber-400/15 text-2xl font-extrabold text-amber-300">
                           {casa.name.charAt(0).toUpperCase()}
                         </div>
                       )}
-                      <div className="min-w-0">
-                        <span className="block truncate text-sm font-bold text-white group-hover:text-amber-300">
-                          {casa.name}
-                        </span>
-                        <span className="block truncate text-[11px] text-zinc-400">
-                          Acessar plataforma
-                        </span>
-                      </div>
                     </div>
-                    <ExternalLink className="h-4 w-4 shrink-0 text-zinc-400 transition group-hover:text-amber-300" />
+
+                    <div className="w-full space-y-2.5">
+                      <span className="block truncate text-base font-extrabold text-white group-hover:text-amber-300">
+                        {casa.name}
+                      </span>
+                      <span className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-amber-400/15 px-4 py-2 text-xs font-bold text-amber-300 transition group-hover:bg-amber-400 group-hover:text-zinc-950">
+                        Acessar Casa
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </span>
+                    </div>
                   </a>
                 ))}
               </div>
