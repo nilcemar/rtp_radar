@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowUpDown,
   Clock,
+  Eye,
   ExternalLink,
   Filter,
   RefreshCw,
@@ -43,6 +44,7 @@ export function RadarDashboard() {
   // Favorites persisted in localStorage
   const [favorites, setFavorites] = useState<string[]>([]);
   const [countdown, setCountdown] = useState<string>("--:--");
+  const [visits, setVisits] = useState<number | null>(null);
   const [toast, setToast] = useState<{ type: "info" | "error"; text: string } | null>(null);
   const [playingGame, setPlayingGame] = useState(false);
 
@@ -56,6 +58,23 @@ export function RadarDashboard() {
       }
     });
     return () => cancelAnimationFrame(id);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/visits", { method: "POST", cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { count?: number } | null) => {
+        if (active && typeof json?.count === "number") {
+          setVisits(json.count);
+        }
+      })
+      .catch(() => {
+        // ignore visit counter errors
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const showToast = useCallback((type: "info" | "error", text: string) => {
@@ -292,6 +311,16 @@ export function RadarDashboard() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {visits !== null && (
+              <div className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-zinc-300">
+                <Eye className="h-3.5 w-3.5 text-emerald-400" />
+                <span>Acessos:</span>
+                <span className="font-mono font-bold text-emerald-300">
+                  {visits.toLocaleString("pt-BR")}
+                </span>
+              </div>
+            )}
+
             <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-zinc-300">
               <Clock className="h-3.5 w-3.5 text-amber-400" />
               <span>Próxima sinc.:</span>

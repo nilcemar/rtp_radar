@@ -42,3 +42,4 @@ next-env.d.ts
 
 # local runtime config (contains custom URLs and admin password)
 /data/config.json
+/data/visits.json
