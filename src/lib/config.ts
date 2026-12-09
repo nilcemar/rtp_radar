@@ -62,11 +62,14 @@ interface LegacyConfigShape extends Partial<RadarConfig> {
 }
 
 function getRedisRestCreds(): { url: string; token: string } | null {
+  const clean = (u: string) => u.trim().replace(/\/+$/, "");
   const directUrl =
     process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const directToken =
     process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (directUrl && directToken) return { url: directUrl, token: directToken };
+  if (directUrl && directToken) {
+    return { url: clean(directUrl), token: directToken.trim() };
+  }
 
   // Support prefixed Vercel Marketplace Redis/KV variables (e.g. MYAPP_REST_API_URL)
   for (const [key, val] of Object.entries(process.env)) {
@@ -74,12 +77,12 @@ function getRedisRestCreds(): { url: string; token: string } | null {
     if (key.endsWith("_REST_API_URL")) {
       const tokenKey = key.replace(/_REST_API_URL$/, "_REST_API_TOKEN");
       const token = process.env[tokenKey];
-      if (token) return { url: val, token };
+      if (token) return { url: clean(val), token: token.trim() };
     }
     if (key.endsWith("_REDIS_REST_URL")) {
       const tokenKey = key.replace(/_REDIS_REST_URL$/, "_REDIS_REST_TOKEN");
       const token = process.env[tokenKey];
-      if (token) return { url: val, token };
+      if (token) return { url: clean(val), token: token.trim() };
     }
   }
   return null;
@@ -217,9 +220,16 @@ export async function getConfig(): Promise<RadarConfig> {
             return hydrated;
           }
         }
+        // Key genuinely does not exist yet in Redis -> initialize once
+        if (json.result === null) {
+          return await saveConfig(DEFAULT_CONFIG);
+        }
       }
+      // If Redis returned an error status, never overwrite it with defaults
+      return memoryConfig || DEFAULT_CONFIG;
     } catch {
-      // Fall through to file/memory
+      // If Redis had a transient network error, never overwrite it with defaults
+      return memoryConfig || DEFAULT_CONFIG;
     }
   }
 
