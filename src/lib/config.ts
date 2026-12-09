@@ -62,12 +62,33 @@ interface LegacyConfigShape extends Partial<RadarConfig> {
 }
 
 function getRedisRestCreds(): { url: string; token: string } | null {
-  const url =
+  const directUrl =
     process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-  const token =
+  const directToken =
     process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (url && token) return { url, token };
+  if (directUrl && directToken) return { url: directUrl, token: directToken };
+
+  // Support prefixed Vercel Marketplace Redis/KV variables (e.g. MYAPP_REST_API_URL)
+  for (const [key, val] of Object.entries(process.env)) {
+    if (!val) continue;
+    if (key.endsWith("_REST_API_URL")) {
+      const tokenKey = key.replace(/_REST_API_URL$/, "_REST_API_TOKEN");
+      const token = process.env[tokenKey];
+      if (token) return { url: val, token };
+    }
+    if (key.endsWith("_REDIS_REST_URL")) {
+      const tokenKey = key.replace(/_REDIS_REST_URL$/, "_REDIS_REST_TOKEN");
+      const token = process.env[tokenKey];
+      if (token) return { url: val, token };
+    }
+  }
   return null;
+}
+
+export function getStorageMode(): "redis" | "local_file" | "tmp_memory" {
+  if (getRedisRestCreds()) return "redis";
+  if (!process.env.VERCEL) return "local_file";
+  return "tmp_memory";
 }
 
 function hydrateConfig(parsed: LegacyConfigShape): RadarConfig {
@@ -186,10 +207,15 @@ export async function getConfig(): Promise<RadarConfig> {
       if (res.ok) {
         const json = (await res.json()) as { result?: string | null };
         if (json.result) {
-          const parsed = JSON.parse(json.result) as LegacyConfigShape;
-          const hydrated = hydrateConfig(parsed);
-          memoryConfig = hydrated;
-          return hydrated;
+          let parsed: unknown = JSON.parse(json.result);
+          if (typeof parsed === "string") {
+            parsed = JSON.parse(parsed);
+          }
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            const hydrated = hydrateConfig(parsed as LegacyConfigShape);
+            memoryConfig = hydrated;
+            return hydrated;
+          }
         }
       }
     } catch {
@@ -228,16 +254,19 @@ export async function saveConfig(nextConfig: RadarConfig): Promise<RadarConfig> 
   const redis = getRedisRestCreds();
   if (redis) {
     try {
-      await fetch(`${redis.url}/set/rtp_radar_config`, {
+      const res = await fetch(redis.url, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${redis.token}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(JSON.stringify(sanitized)),
+        body: JSON.stringify(["SET", "rtp_radar_config", JSON.stringify(sanitized)]),
       });
-    } catch {
-      // Fall through to file
+      if (!res.ok) {
+        console.error("Redis SET failed:", res.status, await res.text());
+      }
+    } catch (err) {
+      console.error("Redis SET error:", err);
     }
   }
 

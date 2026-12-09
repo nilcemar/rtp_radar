@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
-import { getConfig, saveConfig } from "@/lib/config";
+import { getConfig, getStorageMode, saveConfig } from "@/lib/config";
 import { invalidateScrapeCache } from "@/lib/scraper";
 import type { RadarConfig } from "@/lib/types";
 
@@ -14,6 +14,7 @@ export async function GET() {
   return NextResponse.json({
     ...config,
     adminPassword: "", // Never send raw password back; empty means keep current
+    storageMode: getStorageMode(),
   });
 }
 
@@ -56,6 +57,7 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({
       ...saved,
       adminPassword: "",
+      storageMode: getStorageMode(),
     });
   } catch {
     return NextResponse.json(

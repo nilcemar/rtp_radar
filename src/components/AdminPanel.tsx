@@ -24,6 +24,7 @@ export function AdminPanel() {
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [config, setConfig] = useState<RadarConfig | null>(null);
+  const [storageMode, setStorageMode] = useState<string | null>(null);
   const [syncMinutesText, setSyncMinutesText] = useState("0, 5");
   const [newAdminPassword, setNewAdminPassword] = useState("");
   const [saving, setSaving] = useState(false);
@@ -39,8 +40,9 @@ export function AdminPanel() {
       return;
     }
     if (!res.ok) return;
-    const data = (await res.json()) as RadarConfig;
+    const data = (await res.json()) as RadarConfig & { storageMode?: string };
     setConfig(data);
+    setStorageMode(data.storageMode || null);
     setSyncMinutesText(data.syncAtMinutes.join(", "));
     setAuthenticated(true);
   }, []);
@@ -283,6 +285,23 @@ export function AdminPanel() {
             <h1 className="text-base font-extrabold text-white sm:text-lg">
               Configurações do RTP Radar
             </h1>
+            {storageMode && (
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                  storageMode === "redis"
+                    ? "bg-emerald-500/15 text-emerald-300"
+                    : storageMode === "local_file"
+                      ? "bg-sky-500/15 text-sky-300"
+                      : "bg-amber-500/15 text-amber-300"
+                }`}
+              >
+                {storageMode === "redis"
+                  ? "Redis Conectado"
+                  : storageMode === "local_file"
+                    ? "Arquivo Local"
+                    : "Temporário (/tmp)"}
+              </span>
+            )}
           </div>
 
           <button
