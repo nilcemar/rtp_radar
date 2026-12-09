@@ -35,8 +35,8 @@ export function RadarDashboard() {
   const [betFilter, setBetFilter] = useState<"all" | BetTier>("all");
   const [matchFilter, setMatchFilter] = useState<"all" | "both" | "favorites">("all");
   const [sortBy, setSortBy] = useState<
-    "default" | "avg_desc" | "max_desc" | "listed_desc" | "name_asc"
-  >("default");
+    "dist_sites_rtp" | "default" | "avg_desc" | "max_desc" | "listed_desc" | "name_asc"
+  >("dist_sites_rtp");
   const [rtpOverride, setRtpOverride] = useState<number | null>(null);
   const [modeOverride, setModeOverride] = useState<ComparisonMode | null>(null);
 
@@ -231,6 +231,14 @@ export function RadarDashboard() {
 
     return [...filtered].sort((a, b) => {
       switch (sortBy) {
+        case "dist_sites_rtp": {
+          const aDist = a.primaryBetSnapshot?.rtp ?? a.maxRtp;
+          const bDist = b.primaryBetSnapshot?.rtp ?? b.maxRtp;
+          if (bDist !== aDist) return bDist - aDist;
+          if (b.listedCount !== a.listedCount) return b.listedCount - a.listedCount;
+          if (b.maxRtp !== a.maxRtp) return b.maxRtp - a.maxRtp;
+          return b.avgRtp - a.avgRtp;
+        }
         case "avg_desc":
           if (b.avgRtp !== a.avgRtp) return b.avgRtp - a.avgRtp;
           return b.listedCount - a.listedCount;
@@ -456,6 +464,7 @@ export function RadarDashboard() {
                 onChange={(e) =>
                   setSortBy(
                     e.target.value as
+                      | "dist_sites_rtp"
                       | "default"
                       | "avg_desc"
                       | "max_desc"
@@ -465,7 +474,10 @@ export function RadarDashboard() {
                 }
                 className="w-full rounded-xl border border-white/10 bg-zinc-900/90 px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
               >
-                <option value="default">Padrão (Mais sites + RTP)</option>
+                <option value="dist_sites_rtp">
+                  Maior Distribuição + Mais Sites + RTP
+                </option>
+                <option value="default">Mais Sites + Maior RTP</option>
                 <option value="avg_desc">Maior Média Geral</option>
                 <option value="max_desc">Maior RTP Máximo</option>
                 <option value="listed_desc">Mais Sites Listados</option>
