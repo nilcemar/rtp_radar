@@ -224,7 +224,11 @@ function extractDomGames(
 
     const card = $(el).closest(".card, .items");
     const titleEl = card.find(".title b, .box-title b, h6, h5").first();
-    const imgEl = card.find("img").first();
+    const preferredImg = card
+      .find("img.card-img, .img-wrapper img, picture img")
+      .first();
+    const imgEl =
+      preferredImg.length > 0 ? preferredImg : card.find("img").last();
     const name = (titleEl.text() || imgEl.attr("alt") || "").trim();
     if (!name) return;
 
@@ -232,7 +236,12 @@ function extractDomGames(
     if (seen.has(norm)) return;
     seen.add(norm);
 
-    const imgSrc = imgEl.attr("src") || "";
+    const imgSrc =
+      imgEl.attr("src") ||
+      imgEl.attr("data-src") ||
+      imgEl.attr("data-lazy-src") ||
+      card.find("picture source").first().attr("srcset")?.split(/\s+/)[0] ||
+      "";
     games.push({
       name,
       normalizedName: norm,
@@ -472,7 +481,7 @@ export async function getRadarData(
 
     let bestName = "";
     let bestProvider = "PG Soft";
-    let bestImage = "";
+    const imageUrls: string[] = [];
     let bestIcon: string | undefined;
     let bestColor: string | undefined;
     let primaryBetSnapshot: SiteGameSnapshot | null = null;
@@ -489,7 +498,9 @@ export async function getRadarData(
 
         if (!bestName) bestName = g.name;
         if (g.provider && bestProvider === "PG Soft") bestProvider = g.provider;
-        if (!bestImage && g.imageUrl) bestImage = g.imageUrl;
+        if (g.imageUrl && !imageUrls.includes(g.imageUrl)) {
+          imageUrls.push(g.imageUrl);
+        }
         if (!bestIcon && g.iconUrl) bestIcon = g.iconUrl;
         if (!bestColor && g.colorBgGame) bestColor = g.colorBgGame;
 
@@ -534,7 +545,8 @@ export async function getRadarData(
       id: key,
       name: bestName || key,
       provider: bestProvider,
-      imageUrl: bestImage,
+      imageUrl: imageUrls[0] || "",
+      imageUrls,
       iconUrl: bestIcon,
       colorBgGame: bestColor,
       sites: siteSnapshots,

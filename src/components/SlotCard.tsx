@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Heart, Play, Sparkles, TrendingUp } from "lucide-react";
 import type { BetTier, ComparedGame } from "@/lib/types";
 
@@ -53,9 +54,23 @@ export function SlotCard({
   const minima = betSnap?.minima ?? 0;
   const padrao = betSnap?.padrao ?? 0;
   const maxima = betSnap?.maxima ?? 0;
+  const hasBetBars = minima > 0 || padrao > 0 || maxima > 0;
 
   const ranges = betSnap?.betRanges;
   const bestBet = game.bestBetOverall;
+
+  const imageCandidates =
+    game.imageUrls && game.imageUrls.length > 0
+      ? game.imageUrls
+      : game.imageUrl
+        ? [game.imageUrl]
+        : [];
+  const [imgIndex, setImgIndex] = useState(0);
+  const [iconFailed, setIconFailed] = useState(false);
+
+  const activeImageUrl = imageCandidates[imgIndex] || "";
+  const activeIconUrl =
+    !iconFailed && game.iconUrl ? game.iconUrl : activeImageUrl;
 
   const firstTopSite = sitesMeta.find((s) => game.siteIdsInTop.includes(s.id));
   const badgeText = game.bothAboveTarget
@@ -70,11 +85,12 @@ export function SlotCard({
     <article className="group relative flex flex-col overflow-hidden rounded-2xl border border-amber-400/25 bg-gradient-to-b from-[#3f4408] via-[#4a4f0a] to-[#d9cf00] shadow-xl shadow-black/50 transition-transform duration-200 hover:-translate-y-1">
       {/* Top Banner */}
       <div className="relative h-40 w-full overflow-hidden bg-zinc-900">
-        {game.imageUrl ? (
+        {activeImageUrl ? (
           <img
-            src={game.imageUrl}
+            src={activeImageUrl}
             alt={game.name}
             loading="lazy"
+            onError={() => setImgIndex((idx) => idx + 1)}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
         ) : (
@@ -134,12 +150,19 @@ export function SlotCard({
         {/* Icon + Game Title */}
         <div className="flex items-center gap-2.5">
           <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-zinc-900">
-            <img
-              src={game.iconUrl || game.imageUrl}
-              alt={game.name}
-              loading="lazy"
-              className="h-full w-full object-cover"
-            />
+            {activeIconUrl ? (
+              <img
+                src={activeIconUrl}
+                alt={game.name}
+                loading="lazy"
+                onError={() => setIconFailed(true)}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center text-xs font-bold text-zinc-500">
+                {game.name.charAt(0)}
+              </div>
+            )}
             <span className="absolute right-0.5 bottom-0.5 rounded bg-black/80 px-1 text-[9px] font-bold text-amber-300">
               {game.provider || "PG"}
             </span>
@@ -216,46 +239,48 @@ export function SlotCard({
           </div>
         </div>
 
-        {/* Bet Level Progress Bars (Mínima / Padrão / Máxima) */}
-        <div className="mt-3 space-y-2 text-center text-xs font-bold">
-          {[
-            { label: "Aposta Mínima", val: minima, tier: "minima" as BetTier },
-            { label: "Aposta Padrão", val: padrao, tier: "padrao" as BetTier },
-            { label: "Aposta Máxima", val: maxima, tier: "maxima" as BetTier },
-          ].map((item) => {
-            const isBest = bestBet === item.tier && item.val > 0;
-            return (
-              <div key={item.tier}>
-                <div className="flex items-center justify-center gap-1.5">
-                  <span className={isBest ? "text-emerald-300" : "text-white"}>
-                    {item.label}: {item.val}%
-                  </span>
-                  {isBest && (
-                    <span className="rounded bg-emerald-400/20 px-1.5 py-0.2 text-[9px] font-bold uppercase text-emerald-300">
-                      Top
+        {/* Bet Level Progress Bars (Mínima / Padrão / Máxima) — hidden when all 0 */}
+        {hasBetBars && (
+          <div className="mt-3 space-y-2 text-center text-xs font-bold">
+            {[
+              { label: "Aposta Mínima", val: minima, tier: "minima" as BetTier },
+              { label: "Aposta Padrão", val: padrao, tier: "padrao" as BetTier },
+              { label: "Aposta Máxima", val: maxima, tier: "maxima" as BetTier },
+            ].map((item) => {
+              const isBest = bestBet === item.tier && item.val > 0;
+              return (
+                <div key={item.tier}>
+                  <div className="flex items-center justify-center gap-1.5">
+                    <span className={isBest ? "text-emerald-300" : "text-white"}>
+                      {item.label}: {item.val}%
                     </span>
-                  )}
+                    {isBest && (
+                      <span className="rounded bg-emerald-400/20 px-1.5 py-0.2 text-[9px] font-bold uppercase text-emerald-300">
+                        Top
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-white/20">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${getBarColorClass(item.val)}`}
+                      style={{
+                        width: `${Math.min(100, Math.max(0, item.val))}%`,
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-white/20">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${getBarColorClass(item.val)}`}
-                    style={{
-                      width: `${Math.min(100, Math.max(0, item.val))}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* APOSTAS SUGERIDAS */}
-        <div className="mt-3.5 rounded-2xl border border-amber-200/15 bg-black/35 p-3 text-center">
-          <div className="text-[11px] font-extrabold tracking-widest text-amber-200 uppercase">
-            Apostas Sugeridas
+              );
+            })}
           </div>
+        )}
 
-          {ranges ? (
+        {/* APOSTAS SUGERIDAS — hidden when unavailable */}
+        {ranges && (
+          <div className="mt-3.5 rounded-2xl border border-amber-200/15 bg-black/35 p-3 text-center">
+            <div className="text-[11px] font-extrabold tracking-widest text-amber-200 uppercase">
+              Apostas Sugeridas
+            </div>
+
             <div className="mt-2 space-y-2 text-[11px]">
               <div>
                 <div className="font-bold text-white/90 uppercase">Mínima</div>
@@ -319,12 +344,8 @@ export function SlotCard({
                 <div>{ranges.maxima}</div>
               </div>
             </div>
-          ) : (
-            <p className="mt-2 text-xs text-white/65">
-              Faixas de aposta indisponíveis para este jogo.
-            </p>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Jogar Button */}
         <button

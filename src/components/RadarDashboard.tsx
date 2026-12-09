@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  ArrowUpDown,
   Clock,
   ExternalLink,
   Filter,
@@ -33,6 +34,9 @@ export function RadarDashboard() {
   const [search, setSearch] = useState("");
   const [betFilter, setBetFilter] = useState<"all" | BetTier>("all");
   const [matchFilter, setMatchFilter] = useState<"all" | "both" | "favorites">("all");
+  const [sortBy, setSortBy] = useState<
+    "default" | "avg_desc" | "max_desc" | "listed_desc" | "name_asc"
+  >("default");
   const [rtpOverride, setRtpOverride] = useState<number | null>(null);
   const [modeOverride, setModeOverride] = useState<ComparisonMode | null>(null);
 
@@ -201,7 +205,7 @@ export function RadarDashboard() {
   const filteredGames = useMemo(() => {
     const games = data?.games;
     if (!games) return [];
-    return games.filter((g) => {
+    const filtered = games.filter((g) => {
       if (
         search.trim() &&
         !g.name.toLowerCase().includes(search.trim().toLowerCase())
@@ -222,7 +226,27 @@ export function RadarDashboard() {
       }
       return true;
     });
-  }, [betFilter, data, favorites, matchFilter, rtpOverride, search]);
+
+    if (sortBy === "default") return filtered;
+
+    return [...filtered].sort((a, b) => {
+      switch (sortBy) {
+        case "avg_desc":
+          if (b.avgRtp !== a.avgRtp) return b.avgRtp - a.avgRtp;
+          return b.listedCount - a.listedCount;
+        case "max_desc":
+          if (b.maxRtp !== a.maxRtp) return b.maxRtp - a.maxRtp;
+          return b.avgRtp - a.avgRtp;
+        case "listed_desc":
+          if (b.listedCount !== a.listedCount) return b.listedCount - a.listedCount;
+          return b.avgRtp - a.avgRtp;
+        case "name_asc":
+          return a.name.localeCompare(b.name, "pt-BR");
+        default:
+          return 0;
+      }
+    });
+  }, [betFilter, data, favorites, matchFilter, rtpOverride, search, sortBy]);
 
   return (
     <div className="min-h-screen bg-[#090b10] text-zinc-100">
@@ -354,7 +378,7 @@ export function RadarDashboard() {
 
         {/* Filters Bar */}
         <section className="mb-6 rounded-2xl border border-white/10 bg-[#111520] p-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-5">
             {/* Search */}
             <label className="block">
               <span className="mb-1 flex items-center gap-1.5 text-xs font-medium text-zinc-400">
@@ -418,6 +442,34 @@ export function RadarDashboard() {
                   Todos os sites ativos &ge; Alvo
                 </option>
                 <option value="favorites">Somente Favoritos</option>
+              </select>
+            </label>
+
+            {/* Sort Order */}
+            <label className="block">
+              <span className="mb-1 flex items-center gap-1.5 text-xs font-medium text-zinc-400">
+                <ArrowUpDown className="h-3.5 w-3.5" />
+                Ordenação
+              </span>
+              <select
+                value={sortBy}
+                onChange={(e) =>
+                  setSortBy(
+                    e.target.value as
+                      | "default"
+                      | "avg_desc"
+                      | "max_desc"
+                      | "listed_desc"
+                      | "name_asc"
+                  )
+                }
+                className="w-full rounded-xl border border-white/10 bg-zinc-900/90 px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
+              >
+                <option value="default">Padrão (Mais sites + RTP)</option>
+                <option value="avg_desc">Maior Média Geral</option>
+                <option value="max_desc">Maior RTP Máximo</option>
+                <option value="listed_desc">Mais Sites Listados</option>
+                <option value="name_asc">Nome (A–Z)</option>
               </select>
             </label>
 

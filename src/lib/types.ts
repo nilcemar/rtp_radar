@@ -54,6 +54,7 @@ export interface ComparedGame {
   name: string;
   provider: string;
   imageUrl: string;
+  imageUrls: string[];
   iconUrl?: string;
   colorBgGame?: string;
   sites: Record<string, SiteGameSnapshot | null>;
