@@ -1,9 +1,13 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import type { RadarConfig, SiteConfig } from "./types";
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const CONFIG_PATH = path.join(DATA_DIR, "config.json");
+const LOCAL_DATA_DIR = path.join(process.cwd(), "data");
+const LOCAL_CONFIG_PATH = path.join(LOCAL_DATA_DIR, "config.json");
+const TMP_CONFIG_PATH = path.join(os.tmpdir(), "rtp-radar-config.json");
+
+let memoryConfig: RadarConfig | null = null;
 
 export const DEFAULT_SITES: SiteConfig[] = [
   {
@@ -55,51 +59,53 @@ interface LegacyConfigShape extends Partial<RadarConfig> {
   site2Url?: string;
 }
 
-export async function getConfig(): Promise<RadarConfig> {
-  try {
-    const raw = await fs.readFile(CONFIG_PATH, "utf8");
-    const parsed = JSON.parse(raw) as LegacyConfigShape;
-
-    let sites: SiteConfig[] = DEFAULT_SITES;
-    if (Array.isArray(parsed.sites) && parsed.sites.length > 0) {
-      sites = parsed.sites;
-    } else if (parsed.site1Url || parsed.site2Url) {
-      sites = [
-        {
-          id: "site-1",
-          label: "Site 1",
-          url: parsed.site1Url || DEFAULT_SITES[0].url,
-          active: true,
-        },
-        {
-          id: "site-2",
-          label: "Site 2",
-          url: parsed.site2Url || DEFAULT_SITES[1].url,
-          active: true,
-        },
-        DEFAULT_SITES[2],
-        DEFAULT_SITES[3],
-      ];
-    }
-
-    return {
-      ...DEFAULT_CONFIG,
-      ...parsed,
-      sites,
-      syncAtMinutes:
-        Array.isArray(parsed.syncAtMinutes) && parsed.syncAtMinutes.length > 0
-          ? parsed.syncAtMinutes
-          : DEFAULT_CONFIG.syncAtMinutes,
-      casas: Array.isArray(parsed.casas) ? parsed.casas : DEFAULT_CONFIG.casas,
-    };
-  } catch {
-    await saveConfig(DEFAULT_CONFIG);
-    return DEFAULT_CONFIG;
-  }
+function getRedisRestCreds(): { url: string; token: string } | null {
+  const url =
+    process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+  const token =
+    process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (url && token) return { url, token };
+  return null;
 }
 
-export async function saveConfig(nextConfig: RadarConfig): Promise<RadarConfig> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
+function hydrateConfig(parsed: LegacyConfigShape): RadarConfig {
+  let sites: SiteConfig[] = DEFAULT_SITES;
+  if (Array.isArray(parsed.sites) && parsed.sites.length > 0) {
+    sites = parsed.sites;
+  } else if (parsed.site1Url || parsed.site2Url) {
+    sites = [
+      {
+        id: "site-1",
+        label: "Site 1",
+        url: parsed.site1Url || DEFAULT_SITES[0].url,
+        active: true,
+      },
+      {
+        id: "site-2",
+        label: "Site 2",
+        url: parsed.site2Url || DEFAULT_SITES[1].url,
+        active: true,
+      },
+      DEFAULT_SITES[2],
+      DEFAULT_SITES[3],
+    ];
+  }
+
+  return {
+    ...DEFAULT_CONFIG,
+    ...parsed,
+    adminPassword:
+      parsed.adminPassword || process.env.ADMIN_PASSWORD || "admin123",
+    sites,
+    syncAtMinutes:
+      Array.isArray(parsed.syncAtMinutes) && parsed.syncAtMinutes.length > 0
+        ? parsed.syncAtMinutes
+        : DEFAULT_CONFIG.syncAtMinutes,
+    casas: Array.isArray(parsed.casas) ? parsed.casas : DEFAULT_CONFIG.casas,
+  };
+}
+
+function sanitizeConfig(nextConfig: RadarConfig): RadarConfig {
   const sanitizedSites: SiteConfig[] =
     Array.isArray(nextConfig.sites) && nextConfig.sites.length > 0
       ? nextConfig.sites
@@ -112,7 +118,7 @@ export async function saveConfig(nextConfig: RadarConfig): Promise<RadarConfig> 
           }))
       : DEFAULT_SITES;
 
-  const sanitized: RadarConfig = {
+  return {
     targetRtp: Number.isFinite(nextConfig.targetRtp)
       ? Math.min(100, Math.max(1, Number(nextConfig.targetRtp)))
       : DEFAULT_CONFIG.targetRtp,
@@ -155,7 +161,99 @@ export async function saveConfig(nextConfig: RadarConfig): Promise<RadarConfig> 
           }))
       : [],
   };
+}
 
-  await fs.writeFile(CONFIG_PATH, JSON.stringify(sanitized, null, 2), "utf8");
+export async function getConfig(): Promise<RadarConfig> {
+  // 1. Optional Upstash/Vercel KV REST store
+  const redis = getRedisRestCreds();
+  if (redis) {
+    try {
+      const res = await fetch(`${redis.url}/get/rtp_radar_config`, {
+        headers: { Authorization: `Bearer ${redis.token}` },
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { result?: string | null };
+        if (json.result) {
+          const parsed = JSON.parse(json.result) as LegacyConfigShape;
+          const hydrated = hydrateConfig(parsed);
+          memoryConfig = hydrated;
+          return hydrated;
+        }
+      }
+    } catch {
+      // Fall through to file/memory
+    }
+  }
+
+  // 2. Local data/config.json or /tmp fallback on read-only filesystems (Vercel)
+  for (const filePath of [LOCAL_CONFIG_PATH, TMP_CONFIG_PATH]) {
+    try {
+      const raw = await fs.readFile(/*turbopackIgnore: true*/ filePath, "utf8");
+      const parsed = JSON.parse(raw) as LegacyConfigShape;
+      const hydrated = hydrateConfig(parsed);
+      memoryConfig = hydrated;
+      return hydrated;
+    } catch {
+      // Try next path
+    }
+  }
+
+  if (memoryConfig) return memoryConfig;
+
+  try {
+    return await saveConfig(DEFAULT_CONFIG);
+  } catch {
+    memoryConfig = DEFAULT_CONFIG;
+    return DEFAULT_CONFIG;
+  }
+}
+
+export async function saveConfig(nextConfig: RadarConfig): Promise<RadarConfig> {
+  const sanitized = sanitizeConfig(nextConfig);
+  memoryConfig = sanitized;
+
+  // 1. Save to Upstash/Vercel KV if configured
+  const redis = getRedisRestCreds();
+  if (redis) {
+    try {
+      await fetch(`${redis.url}/set/rtp_radar_config`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${redis.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(JSON.stringify(sanitized)),
+      });
+    } catch {
+      // Fall through to file
+    }
+  }
+
+  // 2. Save to local data/config.json, falling back to /tmp on read-only FS (Vercel)
+  if (!process.env.VERCEL) {
+    try {
+      await fs.mkdir(LOCAL_DATA_DIR, { recursive: true });
+      await fs.writeFile(
+        LOCAL_CONFIG_PATH,
+        JSON.stringify(sanitized, null, 2),
+        "utf8"
+      );
+      return sanitized;
+    } catch {
+      // Read-only filesystem, try /tmp
+    }
+  }
+
+  try {
+    await fs.writeFile(
+      TMP_CONFIG_PATH,
+      JSON.stringify(sanitized, null, 2),
+      "utf8"
+    );
+  } catch {
+    // Keep in memoryConfig
+  }
+
   return sanitized;
 }
