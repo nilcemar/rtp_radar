@@ -171,12 +171,17 @@ export function SlotCard({
             <h3 className="truncate text-base font-extrabold leading-tight text-white">
               {game.name}
             </h3>
-            {bestBet && (
-              <p className="mt-0.5 inline-flex items-center gap-1 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-                <TrendingUp className="h-3 w-3" />
-                Melhor Bet: {formatBetTierLabel(bestBet)}
-              </p>
-            )}
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
+                {game.provider}
+              </span>
+              {bestBet && (
+                <span className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                  <TrendingUp className="h-3 w-3" />
+                  Melhor Bet: {formatBetTierLabel(bestBet)}
+                </span>
+              )}
+            </div>
           </div>
         </div>
 

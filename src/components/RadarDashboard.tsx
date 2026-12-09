@@ -43,7 +43,7 @@ export function RadarDashboard() {
   const [matchFilter, setMatchFilter] = useState<"all" | "both" | "favorites">("all");
   const [sortBy, setSortBy] = useState<
     "dist_sites_rtp" | "default" | "avg_desc" | "max_desc" | "listed_desc" | "name_asc"
-  >("dist_sites_rtp");
+  >("default");
   const [rtpOverride, setRtpOverride] = useState<number | null>(null);
   const [modeOverride, setModeOverride] = useState<ComparisonMode | null>(null);
 
