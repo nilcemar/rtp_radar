@@ -133,11 +133,19 @@ function extractNextFlightGames(
 
   while ((match = nextFRegex.exec(html)) !== null) {
     const rawChunk = match[1];
-    if (!rawChunk.includes("initialGames")) continue;
+    if (
+      !rawChunk.includes("initialGames") &&
+      !rawChunk.includes("nomeJogo")
+    ) {
+      continue;
+    }
 
     try {
       const unescaped = JSON.parse(`"${rawChunk}"`) as string;
-      const keyIdx = unescaped.indexOf('"initialGames":');
+      const keyIdx =
+        unescaped.indexOf('"initialGames":') !== -1
+          ? unescaped.indexOf('"initialGames":')
+          : unescaped.indexOf('"games":');
       if (keyIdx === -1) continue;
       const arrStart = unescaped.indexOf("[", keyIdx);
       if (arrStart === -1) continue;
@@ -303,11 +311,12 @@ function extractDomGames(
 
 export async function scrapeSite(
   url: string,
-  sourceSiteId: string
+  sourceSiteId: string,
+  timeoutMs = 15000
 ): Promise<{ games: ScrapedGame[]; error?: string }> {
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
     const res = await fetch(url, {
       method: "GET",
@@ -468,6 +477,61 @@ export async function getRadarData(
         allCandidateKeys.add(key);
       }
     }
+  }
+
+  // Cross-site lookup effort: for any candidate game missing on a paginated site
+  // (sites returning > 0 and <= 50 games on initial load), try ?q=<gameName>
+  const lookupTasks: Array<{
+    siteId: string;
+    siteUrl: string;
+    gameName: string;
+  }> = [];
+
+  for (const key of allCandidateKeys) {
+    let displayName = "";
+    for (const gameMap of mapsBySite.values()) {
+      const found = gameMap.get(key);
+      if (found) {
+        displayName = found.name;
+        break;
+      }
+    }
+    if (!displayName) continue;
+
+    for (const { site, res } of scrapeResults) {
+      if (res.games.length === 0 || res.games.length > 50) continue;
+      if (!mapsBySite.get(site.id)?.has(key)) {
+        lookupTasks.push({
+          siteId: site.id,
+          siteUrl: site.url,
+          gameName: displayName,
+        });
+      }
+    }
+  }
+
+  // Run targeted lookups in batches of 8 to avoid overwhelming remote servers
+  for (let i = 0; i < lookupTasks.length; i += 8) {
+    const batch = lookupTasks.slice(i, i + 8);
+    await Promise.all(
+      batch.map(async (task) => {
+        try {
+          const searchUrl = new URL(task.siteUrl);
+          searchUrl.searchParams.set("q", task.gameName);
+          const res = await scrapeSite(searchUrl.toString(), task.siteId, 8000);
+          const gameMap = mapsBySite.get(task.siteId);
+          if (!gameMap) return;
+          for (const g of res.games) {
+            const existing = gameMap.get(g.normalizedName);
+            if (!existing || g.rtp > existing.rtp) {
+              gameMap.set(g.normalizedName, g);
+            }
+          }
+        } catch {
+          // ignore individual lookup errors
+        }
+      })
+    );
   }
 
   const compared: ComparedGame[] = [];
