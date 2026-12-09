@@ -71,6 +71,7 @@ export interface CasaItem {
   id: string;
   name: string;
   url: string;
+  logoUrl?: string;
   active: boolean;
 }
 
@@ -82,6 +83,8 @@ export interface RadarConfig {
   sites: SiteConfig[];
   comparisonMode: ComparisonMode;
   adminPassword: string;
+  showDonateButton: boolean;
+  showCasasSuggestions: boolean;
   casas: CasaItem[];
 }
 
@@ -107,5 +110,13 @@ export interface RadarResponse {
     sites: Array<{ id: string; label: string; url: string }>;
     comparisonMode: ComparisonMode;
     activeCasasCount: number;
+    showDonateButton: boolean;
+    showCasasSuggestions: boolean;
+    suggestedCasas: Array<{
+      id: string;
+      name: string;
+      url: string;
+      logoUrl?: string;
+    }>;
   };
 }

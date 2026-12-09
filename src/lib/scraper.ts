@@ -396,6 +396,9 @@ export async function getRadarData(
     targetRtp: config.targetRtp,
     maxGames: config.maxGames,
     comparisonMode: config.comparisonMode,
+    showDonateButton: config.showDonateButton,
+    showCasasSuggestions: config.showCasasSuggestions,
+    casas: config.casas,
     sites: activeSites.map((s) => ({ id: s.id, label: s.label, url: s.url })),
   });
 
@@ -592,6 +595,18 @@ export async function getRadarData(
       })),
       comparisonMode: config.comparisonMode,
       activeCasasCount: config.casas.filter((c) => c.active && c.url).length,
+      showDonateButton: config.showDonateButton,
+      showCasasSuggestions: config.showCasasSuggestions,
+      suggestedCasas: config.showCasasSuggestions
+        ? config.casas
+            .filter((c) => c.active && c.url.trim().length > 0)
+            .map((c) => ({
+              id: c.id,
+              name: c.name,
+              url: c.url,
+              logoUrl: c.logoUrl || undefined,
+            }))
+        : [],
     },
   };
 

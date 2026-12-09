@@ -5,10 +5,12 @@ import {
   Activity,
   AlertTriangle,
   Clock,
+  ExternalLink,
   Filter,
   RefreshCw,
   Search,
   SlidersHorizontal,
+  Sparkles,
 } from "lucide-react";
 import { SlotCard } from "./SlotCard";
 import type { BetTier, ComparisonMode, RadarResponse } from "@/lib/types";
@@ -475,43 +477,99 @@ export function RadarDashboard() {
           </div>
         )}
 
+        {/* Sugestão de casas */}
+        {data?.configSummary.showCasasSuggestions &&
+          data.configSummary.suggestedCasas.length > 0 && (
+            <section className="mt-10 rounded-2xl border border-amber-400/20 bg-[#111520] p-5">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="flex items-center gap-2 text-base font-extrabold text-white">
+                    <Sparkles className="h-4 w-4 text-amber-400" />
+                    Sugestão de casas
+                  </h2>
+                  <p className="mt-0.5 text-xs text-zinc-400">
+                    Acesse diretamente uma das plataformas recomendadas abaixo
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {data.configSummary.suggestedCasas.map((casa) => (
+                  <a
+                    key={casa.id}
+                    href={casa.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-zinc-900/80 p-3.5 transition hover:border-amber-400/40 hover:bg-zinc-900"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      {casa.logoUrl ? (
+                        <img
+                          src={casa.logoUrl}
+                          alt={casa.name}
+                          loading="lazy"
+                          className="h-10 w-10 shrink-0 rounded-lg border border-white/10 bg-zinc-950 object-contain p-1"
+                        />
+                      ) : (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-amber-400/20 bg-amber-400/10 text-sm font-extrabold text-amber-300">
+                          {casa.name.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <span className="block truncate text-sm font-bold text-white group-hover:text-amber-300">
+                          {casa.name}
+                        </span>
+                        <span className="block truncate text-[11px] text-zinc-400">
+                          Acessar plataforma
+                        </span>
+                      </div>
+                    </div>
+                    <ExternalLink className="h-4 w-4 shrink-0 text-zinc-400 transition group-hover:text-amber-300" />
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
+
         {/* Footer / Apoie o Projeto */}
-        <footer className="mt-10 rounded-2xl border border-white/10 bg-[#111520] p-5 text-center">
-          <p className="text-xs font-semibold tracking-wider text-zinc-400 uppercase">
-            Apoie o Projeto
-          </p>
-          <p className="mt-1 text-xs text-zinc-400">
-            Projeto experimental. Se quiser contribuir com o desenvolvimento:
-          </p>
-          <div className="mt-3 flex justify-center">
-            <form
-              action="https://www.paypal.com/donate"
-              method="post"
-              target="_blank"
-            >
-              <input
-                type="hidden"
-                name="hosted_button_id"
-                value="BAH5WCKSZLBQW"
-              />
-              <input
-                type="image"
-                src="https://www.paypalobjects.com/pt_BR/BR/i/btn/btn_donateCC_LG.gif"
-                name="submit"
-                title="PayPal - The safer, easier way to pay online!"
-                alt="Faça doações com o botão do PayPal"
-                className="border-0"
-              />
-              <img
-                alt=""
-                src="https://www.paypal.com/pt_BR/i/scr/pixel.gif"
-                width={1}
-                height={1}
-                className="border-0"
-              />
-            </form>
-          </div>
-        </footer>
+        {data?.configSummary.showDonateButton && (
+          <footer className="mt-8 rounded-2xl border border-white/10 bg-[#111520] p-5 text-center">
+            <p className="text-xs font-semibold tracking-wider text-zinc-400 uppercase">
+              Apoie o Projeto
+            </p>
+            <p className="mt-1 text-xs text-zinc-400">
+              Projeto experimental. Se quiser contribuir com o desenvolvimento:
+            </p>
+            <div className="mt-3 flex justify-center">
+              <form
+                action="https://www.paypal.com/donate"
+                method="post"
+                target="_blank"
+              >
+                <input
+                  type="hidden"
+                  name="hosted_button_id"
+                  value="BAH5WCKSZLBQW"
+                />
+                <input
+                  type="image"
+                  src="https://www.paypalobjects.com/pt_BR/BR/i/btn/btn_donateCC_LG.gif"
+                  name="submit"
+                  title="PayPal - The safer, easier way to pay online!"
+                  alt="Faça doações com o botão do PayPal"
+                  className="border-0"
+                />
+                <img
+                  alt=""
+                  src="https://www.paypal.com/pt_BR/i/scr/pixel.gif"
+                  width={1}
+                  height={1}
+                  className="border-0"
+                />
+              </form>
+            </div>
+          </footer>
+        )}
       </main>
     </div>
   );

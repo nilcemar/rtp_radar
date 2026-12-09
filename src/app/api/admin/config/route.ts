@@ -39,6 +39,14 @@ export async function PUT(request: NextRequest) {
         body.adminPassword && body.adminPassword.trim().length > 0
           ? body.adminPassword.trim()
           : current.adminPassword,
+      showDonateButton:
+        typeof body.showDonateButton === "boolean"
+          ? body.showDonateButton
+          : current.showDonateButton,
+      showCasasSuggestions:
+        typeof body.showCasasSuggestions === "boolean"
+          ? body.showCasasSuggestions
+          : current.showCasasSuggestions,
       casas: Array.isArray(body.casas) ? body.casas : current.casas,
     };
 

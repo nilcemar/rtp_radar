@@ -44,6 +44,8 @@ export const DEFAULT_CONFIG: RadarConfig = {
   sites: DEFAULT_SITES,
   comparisonMode: "site1_plus_site2",
   adminPassword: process.env.ADMIN_PASSWORD || "admin123",
+  showDonateButton: true,
+  showCasasSuggestions: true,
   casas: [
     {
       id: "casa-1",
@@ -148,6 +150,14 @@ function sanitizeConfig(nextConfig: RadarConfig): RadarConfig {
       nextConfig.adminPassword.trim().length > 0
         ? nextConfig.adminPassword.trim()
         : DEFAULT_CONFIG.adminPassword,
+    showDonateButton:
+      typeof nextConfig.showDonateButton === "boolean"
+        ? nextConfig.showDonateButton
+        : DEFAULT_CONFIG.showDonateButton,
+    showCasasSuggestions:
+      typeof nextConfig.showCasasSuggestions === "boolean"
+        ? nextConfig.showCasasSuggestions
+        : DEFAULT_CONFIG.showCasasSuggestions,
     casas: Array.isArray(nextConfig.casas)
       ? nextConfig.casas
           .filter(
@@ -157,6 +167,7 @@ function sanitizeConfig(nextConfig: RadarConfig): RadarConfig {
             id: c.id || `casa-${Date.now()}-${idx}`,
             name: c.name.trim(),
             url: c.url.trim(),
+            logoUrl: typeof c.logoUrl === "string" ? c.logoUrl.trim() : "",
             active: Boolean(c.active),
           }))
       : [],
