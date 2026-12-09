@@ -1,8 +1,10 @@
 import * as cheerio from "cheerio";
+import { PROVIDER_CATALOG } from "./config";
 import type {
   BetRanges,
   BetTier,
   ComparedGame,
+  ProviderKey,
   RadarConfig,
   RadarResponse,
   ScrapedGame,
@@ -13,16 +15,23 @@ import type {
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
+const PROVIDER_LABELS: Record<ProviderKey, string> = {
+  pg: "PG Soft",
+  pragmatic: "Pragmatic Play",
+  tada: "Tada / Jili",
+  cp: "CP / Outros",
+};
+
 interface CacheEntry {
   key: string;
   data: RadarResponse;
   expiresAt: number;
 }
 
-let scrapeCache: CacheEntry | null = null;
+const scrapeCache = new Map<string, CacheEntry>();
 
 export function invalidateScrapeCache(): void {
-  scrapeCache = null;
+  scrapeCache.clear();
 }
 
 export function normalizeGameName(name: string): string {
@@ -107,6 +116,38 @@ function resolveUrl(baseUrl: string, maybeRelative?: string): string {
   }
 }
 
+function discoverProviderUrls(
+  html: string,
+  baseUrl: string
+): Partial<Record<ProviderKey, string>> {
+  const found: Partial<Record<ProviderKey, string>> = {};
+  if (!html) return found;
+
+  const $ = cheerio.load(html);
+  $("a[href]").each((_, el) => {
+    const href = $(el).attr("href");
+    if (!href || href.startsWith("#") || href.startsWith("javascript:")) return;
+
+    const resolved = resolveUrl(baseUrl, href);
+    if (!resolved.startsWith(new URL(baseUrl).origin)) return;
+
+    if (!found.pg && /(?:pg-soft|pgsoft|category=pg)/i.test(href)) {
+      found.pg = resolved;
+    } else if (!found.pragmatic && /pragmatic|pragmaticplay/i.test(href)) {
+      found.pragmatic = resolved;
+    } else if (!found.tada && /tada|jili/i.test(href)) {
+      found.tada = resolved;
+    } else if (
+      !found.cp &&
+      /(?:^|\/|\?category=)(?:cp|cp-games|cpgames|cp-slot)/i.test(href)
+    ) {
+      found.cp = resolved;
+    }
+  });
+
+  return found;
+}
+
 interface NextInitialGame {
   id?: number;
   nomeJogo?: string;
@@ -125,7 +166,8 @@ interface NextInitialGame {
 function extractNextFlightGames(
   html: string,
   baseUrl: string,
-  sourceSiteId: string
+  sourceSiteId: string,
+  providerKey: ProviderKey
 ): ScrapedGame[] {
   const games: ScrapedGame[] = [];
   const nextFRegex = /self\.__next_f\.push\(\[1,"([\s\S]*?)"\]\)/g;
@@ -192,7 +234,8 @@ function extractNextFlightGames(
         games.push({
           name: item.nomeJogo.trim(),
           normalizedName: normalizeGameName(item.nomeJogo),
-          provider: item.categoriaJogo?.trim() || "PG",
+          provider: PROVIDER_LABELS[providerKey],
+          providerKey,
           imageUrl: resolveUrl(baseUrl, item.imageUrl),
           iconUrl: item.iconUrl ? resolveUrl(baseUrl, item.iconUrl) : undefined,
           colorBgGame: item.colorBgGame,
@@ -218,7 +261,8 @@ function extractNextFlightGames(
 function extractDomGames(
   html: string,
   baseUrl: string,
-  sourceSiteId: string
+  sourceSiteId: string,
+  providerKey: ProviderKey
 ): ScrapedGame[] {
   const $ = cheerio.load(html);
   const games: ScrapedGame[] = [];
@@ -253,7 +297,8 @@ function extractDomGames(
     games.push({
       name,
       normalizedName: norm,
-      provider: "PG Soft",
+      provider: PROVIDER_LABELS[providerKey],
+      providerKey,
       imageUrl: resolveUrl(baseUrl, imgSrc),
       rtp,
       sourceSiteId,
@@ -294,7 +339,8 @@ function extractDomGames(
     games.push({
       name,
       normalizedName: norm,
-      provider: "PG",
+      provider: PROVIDER_LABELS[providerKey],
+      providerKey,
       imageUrl: resolveUrl(baseUrl, bannerSrc),
       iconUrl: iconSrc ? resolveUrl(baseUrl, iconSrc) : undefined,
       rtp: Number(distMatch[1]),
@@ -309,11 +355,21 @@ function extractDomGames(
   return games;
 }
 
-export async function scrapeSite(
+function parseGamesFromHtml(
+  html: string,
   url: string,
   sourceSiteId: string,
+  providerKey: ProviderKey
+): ScrapedGame[] {
+  const flight = extractNextFlightGames(html, url, sourceSiteId, providerKey);
+  if (flight.length > 0) return flight;
+  return extractDomGames(html, url, sourceSiteId, providerKey);
+}
+
+async function fetchHtml(
+  url: string,
   timeoutMs = 15000
-): Promise<{ games: ScrapedGame[]; error?: string }> {
+): Promise<{ html?: string; error?: string }> {
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -334,27 +390,42 @@ export async function scrapeSite(
     clearTimeout(timeout);
 
     if (!res.ok) {
-      return { games: [], error: `HTTP ${res.status} ao acessar ${url}` };
+      return { error: `HTTP ${res.status} ao acessar ${url}` };
     }
 
-    const html = await res.text();
-    let games = extractNextFlightGames(html, url, sourceSiteId);
-    if (games.length === 0) {
-      games = extractDomGames(html, url, sourceSiteId);
-    }
-
-    if (games.length === 0) {
-      return {
-        games: [],
-        error: `Nenhum jogo encontrado na estrutura HTML de ${url}`,
-      };
-    }
-
-    return { games };
+    return { html: await res.text() };
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erro desconhecido";
-    return { games: [], error: `Falha ao coletar ${url}: ${message}` };
+    return { error: `Falha ao coletar ${url}: ${message}` };
   }
+}
+
+export async function scrapeSite(
+  url: string,
+  sourceSiteId: string,
+  providerKey: ProviderKey = "pg",
+  timeoutMs = 15000
+): Promise<{ games: ScrapedGame[]; html?: string; error?: string }> {
+  const fetched = await fetchHtml(url, timeoutMs);
+  if (!fetched.html) {
+    return { games: [], error: fetched.error };
+  }
+
+  const games = parseGamesFromHtml(
+    fetched.html,
+    url,
+    sourceSiteId,
+    providerKey
+  );
+  if (games.length === 0) {
+    return {
+      games: [],
+      html: fetched.html,
+      error: `Nenhum jogo encontrado na estrutura HTML de ${url}`,
+    };
+  }
+
+  return { games, html: fetched.html };
 }
 
 export function getNextSyncDate(
@@ -404,11 +475,20 @@ function toSnapshot(g: ScrapedGame): SiteGameSnapshot {
 
 export async function getRadarData(
   config: RadarConfig,
-  forceRefresh = false
+  forceRefresh = false,
+  providerFilter: ProviderKey | "all" = "all"
 ): Promise<RadarResponse> {
   const activeSites = config.sites.filter(
     (s) => s.active && s.url.trim().length > 0
   );
+
+  const enabledProviders: ProviderKey[] =
+    config.enabledProviders && config.enabledProviders.length > 0
+      ? config.enabledProviders
+      : ["pg"];
+
+  const providersToFetch: ProviderKey[] =
+    providerFilter === "all" ? enabledProviders : [providerFilter];
 
   const cacheKey = JSON.stringify({
     targetRtp: config.targetRtp,
@@ -417,80 +497,161 @@ export async function getRadarData(
     showDonateButton: config.showDonateButton,
     showCasasSuggestions: config.showCasasSuggestions,
     casas: config.casas,
-    sites: activeSites.map((s) => ({ id: s.id, label: s.label, url: s.url })),
+    providerFilter,
+    enabledProviders,
+    sites: activeSites.map((s) => ({
+      id: s.id,
+      label: s.label,
+      url: s.url,
+      providerUrls: s.providerUrls,
+    })),
   });
 
   const now = new Date();
-  if (
-    !forceRefresh &&
-    scrapeCache &&
-    scrapeCache.key === cacheKey &&
-    now.getTime() < scrapeCache.expiresAt
-  ) {
-    return scrapeCache.data;
+  const cached = scrapeCache.get(cacheKey);
+  if (!forceRefresh && cached && now.getTime() < cached.expiresAt) {
+    return cached.data;
   }
 
-  const scrapeResults = await Promise.all(
+  // 1. Fetch base URL HTML for each active site (for auto-discovering provider URLs + default PG)
+  const baseFetches = await Promise.all(
     activeSites.map(async (site) => ({
       site,
-      res: await scrapeSite(site.url, site.id),
+      baseFetch: await fetchHtml(site.url, 15000),
     }))
   );
 
-  const siteStats: SiteScrapeStat[] = scrapeResults.map(({ site, res }) => ({
-    id: site.id,
-    label: site.label,
-    url: site.url,
-    totalCount: res.games.length,
-    error: res.error,
-  }));
+  const discoveredBySite = new Map<
+    string,
+    Partial<Record<ProviderKey, string>>
+  >();
+  const siteErrors = new Map<string, string | undefined>();
 
-  const mapsBySite = new Map<string, Map<string, ScrapedGame>>();
-  const topKeysBySite = new Map<string, Set<string>>();
+  for (const { site, baseFetch } of baseFetches) {
+    if (baseFetch.html) {
+      discoveredBySite.set(
+        site.id,
+        discoverProviderUrls(baseFetch.html, site.url)
+      );
+    } else if (baseFetch.error) {
+      siteErrors.set(site.id, baseFetch.error);
+    }
+  }
+
+  // 2. Scrape each (site, provider) combination in parallel
+  const providerScrapes: Array<{
+    siteId: string;
+    providerKey: ProviderKey;
+    targetUrl: string;
+    games: ScrapedGame[];
+    initialCount: number;
+  }> = [];
+
+  await Promise.all(
+    baseFetches.flatMap(({ site, baseFetch }) =>
+      providersToFetch.map(async (providerKey) => {
+        const discovered = discoveredBySite.get(site.id) || {};
+        const explicitUrl = site.providerUrls?.[providerKey]?.trim();
+        const targetUrl =
+          explicitUrl ||
+          discovered[providerKey] ||
+          (providerKey === "pg" ? site.url : "");
+
+        if (!targetUrl) return;
+
+        let games: ScrapedGame[] = [];
+        if (targetUrl === site.url && baseFetch.html) {
+          games = parseGamesFromHtml(
+            baseFetch.html,
+            targetUrl,
+            site.id,
+            providerKey
+          );
+        } else {
+          const res = await scrapeSite(targetUrl, site.id, providerKey, 15000);
+          games = res.games;
+        }
+
+        providerScrapes.push({
+          siteId: site.id,
+          providerKey,
+          targetUrl,
+          games,
+          initialCount: games.length,
+        });
+      })
+    )
+  );
+
+  // Build maps per (siteId + providerKey)
+  const mapsBySiteProvider = new Map<string, Map<string, ScrapedGame>>();
+  const targetUrlBySiteProvider = new Map<
+    string,
+    { url: string; initialCount: number }
+  >();
+  const topKeysBySiteProvider = new Map<string, Set<string>>();
   const allCandidateKeys = new Set<string>();
+  const totalCountBySite = new Map<string, number>();
 
-  for (const { site, res } of scrapeResults) {
+  for (const entry of providerScrapes) {
+    const spKey = `${entry.siteId}::${entry.providerKey}`;
     const gameMap = new Map<string, ScrapedGame>();
-    for (const g of res.games) {
+    for (const g of entry.games) {
       const existing = gameMap.get(g.normalizedName);
       if (!existing || g.rtp > existing.rtp) {
         gameMap.set(g.normalizedName, g);
       }
     }
-    mapsBySite.set(site.id, gameMap);
+    mapsBySiteProvider.set(spKey, gameMap);
+    targetUrlBySiteProvider.set(spKey, {
+      url: entry.targetUrl,
+      initialCount: entry.initialCount,
+    });
+    totalCountBySite.set(
+      entry.siteId,
+      (totalCountBySite.get(entry.siteId) || 0) + gameMap.size
+    );
 
     const topN = [...gameMap.values()]
       .sort((a, b) => b.rtp - a.rtp)
       .slice(0, config.maxGames);
-    const topSet = new Set(topN.map((g) => g.normalizedName));
-    topKeysBySite.set(site.id, topSet);
+    const topSet = new Set(
+      topN.map((g) => `${entry.providerKey}::${g.normalizedName}`)
+    );
+    topKeysBySiteProvider.set(spKey, topSet);
 
-    for (const key of topSet) {
-      allCandidateKeys.add(key);
+    for (const cKey of topSet) {
+      allCandidateKeys.add(cKey);
     }
   }
 
-  // If mode is both_above_target, consider all keys from all sites
   if (config.comparisonMode === "both_above_target") {
-    for (const gameMap of mapsBySite.values()) {
-      for (const key of gameMap.keys()) {
-        allCandidateKeys.add(key);
+    for (const [spKey, gameMap] of mapsBySiteProvider.entries()) {
+      const providerKey = spKey.split("::")[1] as ProviderKey;
+      for (const normName of gameMap.keys()) {
+        allCandidateKeys.add(`${providerKey}::${normName}`);
       }
     }
   }
 
-  // Cross-site lookup effort: for any candidate game missing on a paginated site
-  // (sites returning > 0 and <= 50 games on initial load), try ?q=<gameName>
+  // 3. Cross-site ?q= lookup effort for paginated sites (<= 50 games on initial load)
   const lookupTasks: Array<{
     siteId: string;
-    siteUrl: string;
+    providerKey: ProviderKey;
+    targetUrl: string;
     gameName: string;
   }> = [];
 
-  for (const key of allCandidateKeys) {
+  for (const candidateKey of allCandidateKeys) {
+    const [providerKey, normName] = candidateKey.split("::") as [
+      ProviderKey,
+      string,
+    ];
     let displayName = "";
-    for (const gameMap of mapsBySite.values()) {
-      const found = gameMap.get(key);
+    for (const site of activeSites) {
+      const found = mapsBySiteProvider
+        .get(`${site.id}::${providerKey}`)
+        ?.get(normName);
       if (found) {
         displayName = found.name;
         break;
@@ -498,28 +659,37 @@ export async function getRadarData(
     }
     if (!displayName) continue;
 
-    for (const { site, res } of scrapeResults) {
-      if (res.games.length === 0 || res.games.length > 50) continue;
-      if (!mapsBySite.get(site.id)?.has(key)) {
+    for (const site of activeSites) {
+      const spKey = `${site.id}::${providerKey}`;
+      const meta = targetUrlBySiteProvider.get(spKey);
+      if (!meta || meta.initialCount === 0 || meta.initialCount > 50) continue;
+      if (!mapsBySiteProvider.get(spKey)?.has(normName)) {
         lookupTasks.push({
           siteId: site.id,
-          siteUrl: site.url,
+          providerKey,
+          targetUrl: meta.url,
           gameName: displayName,
         });
       }
     }
   }
 
-  // Run targeted lookups in batches of 8 to avoid overwhelming remote servers
   for (let i = 0; i < lookupTasks.length; i += 8) {
     const batch = lookupTasks.slice(i, i + 8);
     await Promise.all(
       batch.map(async (task) => {
         try {
-          const searchUrl = new URL(task.siteUrl);
+          const searchUrl = new URL(task.targetUrl);
           searchUrl.searchParams.set("q", task.gameName);
-          const res = await scrapeSite(searchUrl.toString(), task.siteId, 8000);
-          const gameMap = mapsBySite.get(task.siteId);
+          const res = await scrapeSite(
+            searchUrl.toString(),
+            task.siteId,
+            task.providerKey,
+            8000
+          );
+          const gameMap = mapsBySiteProvider.get(
+            `${task.siteId}::${task.providerKey}`
+          );
           if (!gameMap) return;
           for (const g of res.games) {
             const existing = gameMap.get(g.normalizedName);
@@ -534,9 +704,14 @@ export async function getRadarData(
     );
   }
 
+  // 4. Build ComparedGame list
   const compared: ComparedGame[] = [];
 
-  for (const key of allCandidateKeys) {
+  for (const candidateKey of allCandidateKeys) {
+    const [providerKey, normName] = candidateKey.split("::") as [
+      ProviderKey,
+      string,
+    ];
     const siteSnapshots: Record<string, SiteGameSnapshot | null> = {};
     const siteIdsInTop: string[] = [];
     let listedCount = 0;
@@ -544,7 +719,6 @@ export async function getRadarData(
     const rtps: number[] = [];
 
     let bestName = "";
-    let bestProvider = "PG Soft";
     const imageUrls: string[] = [];
     let bestIcon: string | undefined;
     let bestColor: string | undefined;
@@ -552,7 +726,8 @@ export async function getRadarData(
     let bestBetOverall = null as ComparedGame["bestBetOverall"];
 
     for (const site of activeSites) {
-      const g = mapsBySite.get(site.id)?.get(key) || null;
+      const spKey = `${site.id}::${providerKey}`;
+      const g = mapsBySiteProvider.get(spKey)?.get(normName) || null;
       if (g) {
         const snap = toSnapshot(g);
         siteSnapshots[site.id] = snap;
@@ -561,7 +736,6 @@ export async function getRadarData(
         if (g.rtp >= config.targetRtp) aboveTargetCount++;
 
         if (!bestName) bestName = g.name;
-        if (g.provider && bestProvider === "PG Soft") bestProvider = g.provider;
         if (g.imageUrl && !imageUrls.includes(g.imageUrl)) {
           imageUrls.push(g.imageUrl);
         }
@@ -584,7 +758,7 @@ export async function getRadarData(
         siteSnapshots[site.id] = null;
       }
 
-      if (topKeysBySite.get(site.id)?.has(key)) {
+      if (topKeysBySiteProvider.get(spKey)?.has(candidateKey)) {
         siteIdsInTop.push(site.id);
       }
     }
@@ -606,9 +780,10 @@ export async function getRadarData(
     );
 
     compared.push({
-      id: key,
-      name: bestName || key,
-      provider: bestProvider,
+      id: candidateKey,
+      name: bestName || normName,
+      provider: PROVIDER_LABELS[providerKey],
+      providerKey,
       imageUrl: imageUrls[0] || "",
       imageUrls,
       iconUrl: bestIcon,
@@ -644,8 +819,16 @@ export async function getRadarData(
 
   const maxOutput =
     config.comparisonMode === "both_above_target"
-      ? config.maxGames
-      : config.maxGames * Math.max(1, activeSites.length);
+      ? config.maxGames * providersToFetch.length
+      : config.maxGames * Math.max(1, activeSites.length) * providersToFetch.length;
+
+  const siteStats: SiteScrapeStat[] = activeSites.map((site) => ({
+    id: site.id,
+    label: site.label,
+    url: site.url,
+    totalCount: totalCountBySite.get(site.id) || 0,
+    error: siteErrors.get(site.id),
+  }));
 
   const nextSyncDate = getNextSyncDate(
     now,
@@ -659,6 +842,7 @@ export async function getRadarData(
     siteStats,
     lastUpdated: now.toISOString(),
     nextSyncAt: nextSyncDate.toISOString(),
+    activeProvider: providerFilter,
     configSummary: {
       targetRtp: config.targetRtp,
       maxGames: config.maxGames,
@@ -669,6 +853,9 @@ export async function getRadarData(
         label: s.label,
         url: s.url,
       })),
+      enabledProviders: PROVIDER_CATALOG.filter((p) =>
+        enabledProviders.includes(p.key)
+      ),
       comparisonMode: config.comparisonMode,
       activeCasasCount: config.casas.filter((c) => c.active && c.url).length,
       showDonateButton: config.showDonateButton,
@@ -686,11 +873,11 @@ export async function getRadarData(
     },
   };
 
-  scrapeCache = {
+  scrapeCache.set(cacheKey, {
     key: cacheKey,
     data: response,
     expiresAt: nextSyncDate.getTime(),
-  };
+  });
 
   return response;
 }

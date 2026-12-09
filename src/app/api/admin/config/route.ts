@@ -35,6 +35,9 @@ export async function PUT(request: NextRequest) {
         body.refreshIntervalMinutes ?? current.refreshIntervalMinutes,
       syncAtMinutes: body.syncAtMinutes ?? current.syncAtMinutes,
       sites: Array.isArray(body.sites) ? body.sites : current.sites,
+      enabledProviders: Array.isArray(body.enabledProviders)
+        ? body.enabledProviders
+        : current.enabledProviders,
       comparisonMode: body.comparisonMode ?? current.comparisonMode,
       adminPassword:
         body.adminPassword && body.adminPassword.trim().length > 0

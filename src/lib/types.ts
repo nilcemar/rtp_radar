@@ -2,6 +2,8 @@ export type ComparisonMode = "site1_plus_site2" | "both_above_target";
 
 export type BetTier = "minima" | "padrao" | "maxima";
 
+export type ProviderKey = "pg" | "pragmatic" | "tada" | "cp";
+
 export interface BetRanges {
   minima: string;
   padrao: string;
@@ -18,12 +20,14 @@ export interface SiteConfig {
   label: string;
   url: string;
   active: boolean;
+  providerUrls?: Partial<Record<ProviderKey, string>>;
 }
 
 export interface ScrapedGame {
   name: string;
   normalizedName: string;
   provider: string;
+  providerKey: ProviderKey;
   imageUrl: string;
   iconUrl?: string;
   colorBgGame?: string;
@@ -53,6 +57,7 @@ export interface ComparedGame {
   id: string;
   name: string;
   provider: string;
+  providerKey: ProviderKey;
   imageUrl: string;
   imageUrls: string[];
   iconUrl?: string;
@@ -82,6 +87,7 @@ export interface RadarConfig {
   refreshIntervalMinutes: number;
   syncAtMinutes: number[];
   sites: SiteConfig[];
+  enabledProviders: ProviderKey[];
   comparisonMode: ComparisonMode;
   adminPassword: string;
   showDonateButton: boolean;
@@ -103,12 +109,14 @@ export interface RadarResponse {
   siteStats: SiteScrapeStat[];
   lastUpdated: string;
   nextSyncAt: string;
+  activeProvider: ProviderKey | "all";
   configSummary: {
     targetRtp: number;
     maxGames: number;
     refreshIntervalMinutes: number;
     syncAtMinutes: number[];
     sites: Array<{ id: string; label: string; url: string }>;
+    enabledProviders: Array<{ key: ProviderKey; label: string }>;
     comparisonMode: ComparisonMode;
     activeCasasCount: number;
     showDonateButton: boolean;

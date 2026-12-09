@@ -14,7 +14,20 @@ import {
   Sliders,
   Trash2,
 } from "lucide-react";
-import type { CasaItem, ComparisonMode, RadarConfig, SiteConfig } from "@/lib/types";
+import type {
+  CasaItem,
+  ComparisonMode,
+  ProviderKey,
+  RadarConfig,
+  SiteConfig,
+} from "@/lib/types";
+
+const ADMIN_PROVIDER_OPTIONS: Array<{ key: ProviderKey; label: string }> = [
+  { key: "pg", label: "PG Soft" },
+  { key: "pragmatic", label: "Pragmatic Play" },
+  { key: "tada", label: "Tada / Jili" },
+  { key: "cp", label: "CP / Outros" },
+];
 
 export function AdminPanel() {
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -193,6 +206,39 @@ export function AdminPanel() {
       ...config,
       sites: config.sites.filter((s) => s.id !== id),
     });
+  }
+
+  function updateSiteProviderUrl(
+    siteId: string,
+    providerKey: ProviderKey,
+    value: string
+  ) {
+    if (!config) return;
+    setConfig({
+      ...config,
+      sites: config.sites.map((s) =>
+        s.id === siteId
+          ? {
+              ...s,
+              providerUrls: {
+                ...(s.providerUrls || {}),
+                [providerKey]: value,
+              },
+            }
+          : s
+      ),
+    });
+  }
+
+  function toggleProvider(key: ProviderKey) {
+    if (!config) return;
+    const current = config.enabledProviders || ["pg"];
+    const exists = current.includes(key);
+    const next = exists
+      ? current.filter((k) => k !== key)
+      : [...current, key];
+    if (next.length === 0) return;
+    setConfig({ ...config, enabledProviders: next });
   }
 
   if (checkingAuth) {
@@ -433,6 +479,33 @@ export function AdminPanel() {
                 </label>
               </div>
 
+              <div className="mt-4">
+                <span className="mb-2 block text-xs font-medium text-zinc-300">
+                  Provedores Habilitados no Radar
+                </span>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {ADMIN_PROVIDER_OPTIONS.map((prov) => {
+                    const checked = (config.enabledProviders || ["pg"]).includes(
+                      prov.key
+                    );
+                    return (
+                      <label
+                        key={prov.key}
+                        className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-zinc-900/60 px-3 py-2 text-xs font-medium text-zinc-200"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleProvider(prov.key)}
+                          className="h-4 w-4 rounded accent-amber-400"
+                        />
+                        {prov.label}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-white/10 bg-zinc-900/60 px-3.5 py-2.5 text-xs font-medium text-zinc-200">
                   <input
@@ -492,58 +565,83 @@ export function AdminPanel() {
                 {config.sites.map((site, idx) => (
                   <div
                     key={site.id}
-                    className="grid grid-cols-1 gap-2.5 rounded-xl border border-white/10 bg-zinc-900/70 p-3 sm:grid-cols-12 sm:items-center"
+                    className="space-y-2.5 rounded-xl border border-white/10 bg-zinc-900/70 p-3"
                   >
-                    <div className="sm:col-span-4">
-                      <input
-                        type="text"
-                        required
-                        value={site.label}
-                        onChange={(e) =>
-                          updateSite(site.id, { label: e.target.value })
-                        }
-                        placeholder={`Label do Site ${idx + 1}`}
-                        aria-label={`Label do Site ${idx + 1}`}
-                        className="w-full rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-1.5 text-sm text-white focus:border-amber-400 focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-5">
-                      <input
-                        type="url"
-                        value={site.url}
-                        onChange={(e) =>
-                          updateSite(site.id, { url: e.target.value })
-                        }
-                        placeholder="https://..."
-                        aria-label={`URL do Site ${idx + 1}`}
-                        className="w-full rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-1.5 text-sm text-white focus:border-amber-400 focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 sm:col-span-3 sm:justify-end">
-                      <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-zinc-300">
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12 sm:items-center">
+                      <div className="sm:col-span-4">
                         <input
-                          type="checkbox"
-                          checked={site.active}
+                          type="text"
+                          required
+                          value={site.label}
                           onChange={(e) =>
-                            updateSite(site.id, { active: e.target.checked })
+                            updateSite(site.id, { label: e.target.value })
                           }
-                          className="h-4 w-4 rounded accent-emerald-400"
+                          placeholder={`Label do Site ${idx + 1}`}
+                          aria-label={`Label do Site ${idx + 1}`}
+                          className="w-full rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-1.5 text-sm text-white focus:border-amber-400 focus:outline-none"
                         />
-                        Ativo
-                      </label>
+                      </div>
 
-                      {config.sites.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => removeSite(site.id)}
-                          aria-label={`Remover ${site.label}`}
-                          className="rounded-lg p-1.5 text-zinc-400 hover:bg-rose-500/15 hover:text-rose-400"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
+                      <div className="sm:col-span-5">
+                        <input
+                          type="url"
+                          value={site.url}
+                          onChange={(e) =>
+                            updateSite(site.id, { url: e.target.value })
+                          }
+                          placeholder="URL base (https://...)"
+                          aria-label={`URL do Site ${idx + 1}`}
+                          className="w-full rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-1.5 text-sm text-white focus:border-amber-400 focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 sm:col-span-3 sm:justify-end">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-zinc-300">
+                          <input
+                            type="checkbox"
+                            checked={site.active}
+                            onChange={(e) =>
+                              updateSite(site.id, { active: e.target.checked })
+                            }
+                            className="h-4 w-4 rounded accent-emerald-400"
+                          />
+                          Ativo
+                        </label>
+
+                        {config.sites.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeSite(site.id)}
+                            aria-label={`Remover ${site.label}`}
+                            className="rounded-lg p-1.5 text-zinc-400 hover:bg-rose-500/15 hover:text-rose-400"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2 border-t border-white/5 pt-2 sm:grid-cols-2 lg:grid-cols-4">
+                      {ADMIN_PROVIDER_OPTIONS.map((prov) => (
+                        <label key={prov.key} className="block">
+                          <span className="mb-0.5 block text-[10px] font-medium text-zinc-400">
+                            URL {prov.label} (opcional)
+                          </span>
+                          <input
+                            type="url"
+                            value={site.providerUrls?.[prov.key] || ""}
+                            onChange={(e) =>
+                              updateSiteProviderUrl(
+                                site.id,
+                                prov.key,
+                                e.target.value
+                              )
+                            }
+                            placeholder="Auto-detectar"
+                            className="w-full rounded-lg border border-white/10 bg-zinc-950/80 px-2 py-1 text-xs text-zinc-200 placeholder-zinc-600 focus:border-amber-400 focus:outline-none"
+                          />
+                        </label>
+                      ))}
                     </div>
                   </div>
                 ))}

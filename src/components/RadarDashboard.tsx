@@ -15,7 +15,12 @@ import {
   Sparkles,
 } from "lucide-react";
 import { SlotCard } from "./SlotCard";
-import type { BetTier, ComparisonMode, RadarResponse } from "@/lib/types";
+import type {
+  BetTier,
+  ComparisonMode,
+  ProviderKey,
+  RadarResponse,
+} from "@/lib/types";
 
 function formatCountdown(ms: number): string {
   if (ms <= 0) return "00:00";
@@ -33,6 +38,7 @@ export function RadarDashboard() {
 
   // Local UI filters
   const [search, setSearch] = useState("");
+  const [providerFilter, setProviderFilter] = useState<"all" | ProviderKey>("all");
   const [betFilter, setBetFilter] = useState<"all" | BetTier>("all");
   const [matchFilter, setMatchFilter] = useState<"all" | "both" | "favorites">("all");
   const [sortBy, setSortBy] = useState<
@@ -95,6 +101,7 @@ export function RadarDashboard() {
         if (force) params.set("force", "1");
         if (rtpOverride !== null) params.set("targetRtp", String(rtpOverride));
         if (modeOverride !== null) params.set("mode", modeOverride);
+        if (providerFilter !== "all") params.set("provider", providerFilter);
 
         const res = await fetch(`/api/radar?${params.toString()}`, {
           cache: "no-store",
@@ -113,7 +120,7 @@ export function RadarDashboard() {
         setRefreshing(false);
       }
     },
-    [data, modeOverride, rtpOverride]
+    [data, modeOverride, providerFilter, rtpOverride]
   );
 
   // Initial fetch & refetch when overrides change
@@ -122,6 +129,7 @@ export function RadarDashboard() {
     const params = new URLSearchParams();
     if (rtpOverride !== null) params.set("targetRtp", String(rtpOverride));
     if (modeOverride !== null) params.set("mode", modeOverride);
+    if (providerFilter !== "all") params.set("provider", providerFilter);
 
     fetch(`/api/radar?${params.toString()}`, { cache: "no-store" })
       .then((res) => {
@@ -147,7 +155,7 @@ export function RadarDashboard() {
     return () => {
       active = false;
     };
-  }, [rtpOverride, modeOverride]);
+  }, [modeOverride, providerFilter, rtpOverride]);
 
   // Countdown & automatic sync aligned to nextSyncAt (:00 / :05)
   useEffect(() => {
@@ -423,6 +431,41 @@ export function RadarDashboard() {
             </div>
           </div>
         )}
+
+        {/* Provider Tabs */}
+        {data?.configSummary.enabledProviders &&
+          data.configSummary.enabledProviders.length > 0 && (
+            <section
+              aria-label="Filtro de provedores"
+              className="mb-4 flex flex-wrap items-center gap-2"
+            >
+              <button
+                type="button"
+                onClick={() => setProviderFilter("all")}
+                className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                  providerFilter === "all"
+                    ? "bg-amber-400 text-zinc-950 shadow-md shadow-amber-500/20"
+                    : "border border-white/10 bg-[#111520] text-zinc-300 hover:bg-zinc-800"
+                }`}
+              >
+                Todos os Provedores
+              </button>
+              {data.configSummary.enabledProviders.map((prov) => (
+                <button
+                  key={prov.key}
+                  type="button"
+                  onClick={() => setProviderFilter(prov.key)}
+                  className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                    providerFilter === prov.key
+                      ? "bg-amber-400 text-zinc-950 shadow-md shadow-amber-500/20"
+                      : "border border-white/10 bg-[#111520] text-zinc-300 hover:bg-zinc-800"
+                  }`}
+                >
+                  {prov.label}
+                </button>
+              ))}
+            </section>
+          )}
 
         {/* Filters Bar */}
         <section className="mb-6 rounded-2xl border border-white/10 bg-[#111520] p-4">

@@ -1,7 +1,16 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { RadarConfig, SiteConfig } from "./types";
+import type { ProviderKey, RadarConfig, SiteConfig } from "./types";
+
+export const PROVIDER_CATALOG: Array<{ key: ProviderKey; label: string }> = [
+  { key: "pg", label: "PG Soft" },
+  { key: "pragmatic", label: "Pragmatic Play" },
+  { key: "tada", label: "Tada / Jili" },
+  { key: "cp", label: "CP / Outros" },
+];
+
+const VALID_PROVIDER_KEYS = new Set<ProviderKey>(["pg", "pragmatic", "tada", "cp"]);
 
 const LOCAL_DATA_DIR = path.join(process.cwd(), "data");
 const LOCAL_CONFIG_PATH = path.join(LOCAL_DATA_DIR, "config.json");
@@ -42,6 +51,7 @@ export const DEFAULT_CONFIG: RadarConfig = {
   refreshIntervalMinutes: 5,
   syncAtMinutes: [0, 5],
   sites: DEFAULT_SITES,
+  enabledProviders: ["pg", "pragmatic", "tada"],
   comparisonMode: "site1_plus_site2",
   adminPassword: process.env.ADMIN_PASSWORD || "admin123",
   showDonateButton: true,
@@ -117,18 +127,43 @@ function hydrateConfig(parsed: LegacyConfigShape): RadarConfig {
     ];
   }
 
+  const enabledProviders =
+    Array.isArray(parsed.enabledProviders) && parsed.enabledProviders.length > 0
+      ? parsed.enabledProviders.filter((k): k is ProviderKey =>
+          VALID_PROVIDER_KEYS.has(k as ProviderKey)
+        )
+      : DEFAULT_CONFIG.enabledProviders;
+
   return {
     ...DEFAULT_CONFIG,
     ...parsed,
     adminPassword:
       parsed.adminPassword || process.env.ADMIN_PASSWORD || "admin123",
     sites,
+    enabledProviders:
+      enabledProviders.length > 0
+        ? enabledProviders
+        : DEFAULT_CONFIG.enabledProviders,
     syncAtMinutes:
       Array.isArray(parsed.syncAtMinutes) && parsed.syncAtMinutes.length > 0
         ? parsed.syncAtMinutes
         : DEFAULT_CONFIG.syncAtMinutes,
     casas: Array.isArray(parsed.casas) ? parsed.casas : DEFAULT_CONFIG.casas,
   };
+}
+
+function sanitizeProviderUrls(
+  raw?: Partial<Record<ProviderKey, string>>
+): Partial<Record<ProviderKey, string>> | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const out: Partial<Record<ProviderKey, string>> = {};
+  for (const key of VALID_PROVIDER_KEYS) {
+    const val = raw[key];
+    if (typeof val === "string" && val.trim().length > 0) {
+      out[key] = val.trim();
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 function sanitizeConfig(nextConfig: RadarConfig): RadarConfig {
@@ -141,8 +176,15 @@ function sanitizeConfig(nextConfig: RadarConfig): RadarConfig {
             label: s.label.trim() || `Site ${idx + 1}`,
             url: (s.url || "").trim(),
             active: Boolean(s.active) && (s.url || "").trim().length > 0,
+            providerUrls: sanitizeProviderUrls(s.providerUrls),
           }))
       : DEFAULT_SITES;
+
+  const sanitizedProviders = Array.isArray(nextConfig.enabledProviders)
+    ? nextConfig.enabledProviders.filter((k): k is ProviderKey =>
+        VALID_PROVIDER_KEYS.has(k as ProviderKey)
+      )
+    : DEFAULT_CONFIG.enabledProviders;
 
   return {
     targetRtp: Number.isFinite(nextConfig.targetRtp)
@@ -165,6 +207,10 @@ function sanitizeConfig(nextConfig: RadarConfig): RadarConfig {
             .filter((m) => Number.isInteger(m) && m >= 0 && m <= 59)
         : DEFAULT_CONFIG.syncAtMinutes,
     sites: sanitizedSites,
+    enabledProviders:
+      sanitizedProviders.length > 0
+        ? sanitizedProviders
+        : DEFAULT_CONFIG.enabledProviders,
     comparisonMode:
       nextConfig.comparisonMode === "both_above_target"
         ? "both_above_target"

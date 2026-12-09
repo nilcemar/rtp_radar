@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getConfig } from "@/lib/config";
 import { getRadarData } from "@/lib/scraper";
-import type { ComparisonMode } from "@/lib/types";
+import type { ComparisonMode, ProviderKey } from "@/lib/types";
+
+const VALID_PROVIDERS = new Set<ProviderKey>(["pg", "pragmatic", "tada", "cp"]);
 
 export async function GET(request: NextRequest) {
   const config = await getConfig();
@@ -10,6 +12,11 @@ export async function GET(request: NextRequest) {
   const force = searchParams.get("force") === "1";
   const targetRtpParam = searchParams.get("targetRtp");
   const modeParam = searchParams.get("mode");
+  const providerParam = searchParams.get("provider");
+  const providerFilter: ProviderKey | "all" =
+    providerParam && VALID_PROVIDERS.has(providerParam as ProviderKey)
+      ? (providerParam as ProviderKey)
+      : "all";
 
   const effectiveConfig = {
     ...config,
@@ -23,6 +30,6 @@ export async function GET(request: NextRequest) {
         : config.comparisonMode,
   };
 
-  const data = await getRadarData(effectiveConfig, force);
+  const data = await getRadarData(effectiveConfig, force, providerFilter);
   return NextResponse.json(data);
 }
