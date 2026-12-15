@@ -17,6 +17,11 @@ const LOCAL_CONFIG_PATH = path.join(LOCAL_DATA_DIR, "config.json");
 const TMP_CONFIG_PATH = path.join(os.tmpdir(), "rtp-radar-config.json");
 
 let memoryConfig: RadarConfig | null = null;
+let lastWriteError: string | null = null;
+
+export function getLastWriteError(): string | null {
+  return lastWriteError;
+}
 
 export const DEFAULT_SITES: SiteConfig[] = [
   {
@@ -327,6 +332,7 @@ export async function saveConfig(nextConfig: RadarConfig): Promise<RadarConfig> 
   }
 
   // 2. Save to local data/config.json, falling back to /tmp on read-only FS (Vercel)
+  lastWriteError = null;
   if (!process.env.VERCEL) {
     try {
       await fs.mkdir(LOCAL_DATA_DIR, { recursive: true });
@@ -336,8 +342,10 @@ export async function saveConfig(nextConfig: RadarConfig): Promise<RadarConfig> 
         "utf8"
       );
       return sanitized;
-    } catch {
-      // Read-only filesystem, try /tmp
+    } catch (err) {
+      lastWriteError =
+        err instanceof Error ? err.message : "Erro ao gravar data/config.json";
+      console.error("Failed to write LOCAL_CONFIG_PATH:", lastWriteError);
     }
   }
 

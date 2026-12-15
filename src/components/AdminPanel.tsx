@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Copy,
+  Eye,
   FileJson,
   Globe,
   KeyRound,
@@ -50,6 +51,8 @@ export function AdminPanel() {
   } | null>(null);
   const [jsonImportText, setJsonImportText] = useState("");
   const [importingJson, setImportingJson] = useState(false);
+  const [visitsInput, setVisitsInput] = useState<number>(100);
+  const [savingVisits, setSavingVisits] = useState(false);
 
   const loadConfig = useCallback(async () => {
     const res = await fetch("/api/admin/config", { cache: "no-store" });
@@ -58,9 +61,15 @@ export function AdminPanel() {
       return;
     }
     if (!res.ok) return;
-    const data = (await res.json()) as RadarConfig & { storageMode?: string };
+    const data = (await res.json()) as RadarConfig & {
+      storageMode?: string;
+      visitsCount?: number;
+    };
     setConfig(data);
     setStorageMode(data.storageMode || null);
+    if (typeof data.visitsCount === "number") {
+      setVisitsInput(data.visitsCount);
+    }
     setSyncMinutesText(data.syncAtMinutes.join(", "));
     setAuthenticated(true);
   }, []);
@@ -139,14 +148,25 @@ export function AdminPanel() {
         throw new Error("Falha ao salvar configurações.");
       }
 
-      const updated = (await res.json()) as RadarConfig;
+      const updated = (await res.json()) as RadarConfig & {
+        storageMode?: string;
+        storageError?: string | null;
+      };
       setConfig(updated);
+      setStorageMode(updated.storageMode || storageMode);
       setSyncMinutesText(updated.syncAtMinutes.join(", "));
       setNewAdminPassword("");
-      setSaveMessage({
-        type: "success",
-        text: "Configurações salvas e cache atualizado com sucesso!",
-      });
+      setSaveMessage(
+        updated.storageError
+          ? {
+              type: "error",
+              text: `Salvo em memória, mas falhou ao gravar data/config.json: ${updated.storageError}`,
+            }
+          : {
+              type: "success",
+              text: "Configurações salvas e cache atualizado com sucesso!",
+            }
+      );
     } catch (err) {
       setSaveMessage({
         type: "error",
@@ -302,14 +322,22 @@ export function AdminPanel() {
 
       const updated = (await res.json()) as RadarConfig & {
         storageMode?: string;
+        storageError?: string | null;
       };
       setConfig(updated);
       setStorageMode(updated.storageMode || storageMode);
       setSyncMinutesText(updated.syncAtMinutes.join(", "));
-      setSaveMessage({
-        type: "success",
-        text: "Configurações importadas e salvas com sucesso!",
-      });
+      setSaveMessage(
+        updated.storageError
+          ? {
+              type: "error",
+              text: `Importado em memória, mas falhou ao gravar data/config.json: ${updated.storageError}`,
+            }
+          : {
+              type: "success",
+              text: "Configurações importadas e gravadas com sucesso!",
+            }
+      );
     } catch (err) {
       setSaveMessage({
         type: "error",
@@ -320,6 +348,38 @@ export function AdminPanel() {
       });
     } finally {
       setImportingJson(false);
+    }
+  }
+
+  async function handleSaveVisits() {
+    setSavingVisits(true);
+    setSaveMessage(null);
+    try {
+      const res = await fetch("/api/admin/visits", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ count: Number(visitsInput) }),
+      });
+      if (!res.ok) {
+        const err = (await res.json()) as { error?: string };
+        throw new Error(err.error || "Falha ao atualizar visitantes.");
+      }
+      const data = (await res.json()) as { count: number };
+      setVisitsInput(data.count);
+      setSaveMessage({
+        type: "success",
+        text: `Contador de visitantes atualizado para ${data.count.toLocaleString("pt-BR")}!`,
+      });
+    } catch (err) {
+      setSaveMessage({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Erro ao atualizar visitantes.",
+      });
+    } finally {
+      setSavingVisits(false);
     }
   }
 
@@ -831,25 +891,60 @@ export function AdminPanel() {
               </div>
             </section>
 
-            {/* Section 4: Segurança */}
+            {/* Section 4: Segurança & Visitantes */}
             <section className="rounded-2xl border border-white/10 bg-[#111520] p-5">
-              <h2 className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-amber-400">
-                <KeyRound className="h-4 w-4" />
-                Segurança do Admin
-              </h2>
-              <label className="block max-w-sm">
-                <span className="mb-1 block text-xs font-medium text-zinc-300">
-                  Alterar Senha (deixe em branco para manter a atual)
-                </span>
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  value={newAdminPassword}
-                  onChange={(e) => setNewAdminPassword(e.target.value)}
-                  placeholder="Nova senha"
-                  className="w-full rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
-                />
-              </label>
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                <div>
+                  <h2 className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-amber-400">
+                    <KeyRound className="h-4 w-4" />
+                    Segurança do Admin
+                  </h2>
+                  <label className="block">
+                    <span className="mb-1 block text-xs font-medium text-zinc-300">
+                      Alterar Senha (deixe em branco para manter a atual)
+                    </span>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      value={newAdminPassword}
+                      onChange={(e) => setNewAdminPassword(e.target.value)}
+                      placeholder="Nova senha"
+                      className="w-full rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
+                    />
+                  </label>
+                </div>
+
+                <div>
+                  <h2 className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-emerald-400">
+                    <Eye className="h-4 w-4" />
+                    Contador de Visitantes (visits.json)
+                  </h2>
+                  <div className="flex items-end gap-2">
+                    <label className="block flex-1">
+                      <span className="mb-1 block text-xs font-medium text-zinc-300">
+                        Total atual exibido (mín. 100)
+                      </span>
+                      <input
+                        type="number"
+                        min={100}
+                        value={visitsInput}
+                        onChange={(e) =>
+                          setVisitsInput(Number(e.target.value))
+                        }
+                        className="w-full rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-white focus:border-emerald-400 focus:outline-none"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleSaveVisits}
+                      disabled={savingVisits}
+                      className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-extrabold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
+                    >
+                      {savingVisits ? "Salvando..." : "Atualizar"}
+                    </button>
+                  </div>
+                </div>
+              </div>
             </section>
 
             {/* Section 5: Importar / Exportar JSON */}

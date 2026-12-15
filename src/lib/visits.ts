@@ -120,3 +120,27 @@ export async function incrementVisitsCount(): Promise<number> {
   await writeLocalVisits(next);
   return INITIAL_VISITS_BASE + next;
 }
+
+export async function setVisitsCount(totalVisits: number): Promise<number> {
+  const safeTotal = Math.max(100, Math.round(Number(totalVisits) || 100));
+  const rawCount = safeTotal - INITIAL_VISITS_BASE;
+
+  const redis = getRedisCreds();
+  if (redis) {
+    try {
+      await fetch(redis.url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${redis.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(["SET", "rtp_radar_visits", String(rawCount)]),
+      });
+    } catch (err) {
+      console.error("Redis SET visits error:", err);
+    }
+  }
+
+  await writeLocalVisits(rawCount);
+  return INITIAL_VISITS_BASE + rawCount;
+}

@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
-import { getConfig, getStorageMode, saveConfig } from "@/lib/config";
+import {
+  getConfig,
+  getLastWriteError,
+  getStorageMode,
+  saveConfig,
+} from "@/lib/config";
 import { invalidateScrapeCache } from "@/lib/scraper";
+import { getVisitsCount } from "@/lib/visits";
 import type { RadarConfig } from "@/lib/types";
 
 export async function GET() {
@@ -10,11 +16,16 @@ export async function GET() {
     return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
   }
 
-  const config = await getConfig();
+  const [config, visitsCount] = await Promise.all([
+    getConfig(),
+    getVisitsCount(),
+  ]);
   return NextResponse.json({
     ...config,
     adminPassword: "", // Never send raw password back; empty means keep current
     storageMode: getStorageMode(),
+    storageError: getLastWriteError(),
+    visitsCount,
   });
 }
 
@@ -61,6 +72,7 @@ export async function PUT(request: NextRequest) {
       ...saved,
       adminPassword: "",
       storageMode: getStorageMode(),
+      storageError: getLastWriteError(),
     });
   } catch {
     return NextResponse.json(
